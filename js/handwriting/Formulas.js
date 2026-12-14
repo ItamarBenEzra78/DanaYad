@@ -20,16 +20,38 @@
  */
 
 const RE_HEBREW = /[\u05D0-\u05EA]/;
-const RE_MATH_LINE = /[=<>≤≥^]|\b(frac|sum|sqrt)\b/;
-const RE_TRIGGER = /[_^]|\b(frac|sum|sqrt)\b/;
+// A maths sign: an operator, a script, a brace, or one of the signs the math font adds.
+// A line without Hebrew that holds one of these is a formula, even with no "=" in it
+// (max{0, B − d_m} + max{0, C − d_l}), and a formula is written left to right.
+const RE_MATH_LINE = /[=<>≤≥≠^_{}|∈⊆∨∧¬∞×·±+−√Σ]|\b(frac|sum|sqrt)\b/;
+const RE_TRIGGER = /[_^]|[=≤≥≠]|\b(frac|sum|sqrt)\b/;
 // A token that stands on its own inside a sentence: frac{..}{..}, sqrt{..}, sum with limits,
 // or a one/two-letter variable with scripts (D_t, Y_{t-1}, P^2). Not "report_v2".
 const RE_TOKEN = new RegExp([
   String.raw`(?<![A-Za-z])frac\{[^{}]*\}\{[^{}]*\}`,
+  // A name with its brackets, scripts and all: O(n^2), T(n), g_j(C_j). Without this the
+  // brackets stay outside the isolate, and an RTL line scatters them: g_j(C_j) → g_j(C).
+  String.raw`(?<![A-Za-z])[A-Za-zΘΩ]{1,3}(?:_(?:\{[^}]*\}|[A-Za-z0-9]{1,3}))?\([^()]*\)`,
   String.raw`(?<![A-Za-z])sqrt\{[^{}]*\}`,
   String.raw`(?<![A-Za-z])sum(?:_(?:\{[^}]*\}|\w+))?(?:\^(?:\{[^}]*\}|\w+))?(?![A-Za-z])`,
   String.raw`(?<![A-Za-z0-9_^])[A-Za-z]{1,2}(?:_(?:\{[^}]*\}|[A-Za-z0-9]{1,3})|\^(?:\{[^}]*\}|-?\d+))+(?![A-Za-z0-9_])`,
 ].join('|'), 'g');
+
+// A whole expression inside a Hebrew sentence: "F_j = C_j", "C_j = s + t_i + t_j",
+// "T_j = max{0, L_j}". Each token on its own is isolated, but the operators between
+// them stay neutral, and an RTL line then reads the tokens right to left, so
+// "F_j = C_j" came out "C_j = F_j". The whole expression goes in one isolate.
+const ATOM = [
+  String.raw`(?:max|min)\{[^{}]*\}`,
+  RE_TOKEN.source,
+  String.raw`\{[^{}]*\}`,
+  String.raw`[A-Za-zΘΩ](?![A-Za-z])`,
+  String.raw`\d+(?:\.\d+)?`,
+].join('|');
+const OP = String.raw`\s*[=+\-−×·/≤≥≠]\s*`;
+const RE_EXPR = new RegExp(String.raw`(?<![A-Za-z0-9_])(?:${ATOM})(?:${OP}(?:${ATOM}))+`, 'g');
+// In a Hebrew line, try a whole expression first and fall back to a lone token.
+const RE_INLINE = new RegExp(`${RE_EXPR.source}|${RE_TOKEN.source}`, 'g');
 
 const SIGMA = '<svg class="hw-sym" viewBox="0 0 20 26" aria-label="Σ"><path d="M17 3 H4 L11 13 L4 23 H17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const ROOT = '<svg class="hw-sym hw-root" viewBox="0 0 16 26" aria-label="√"><path d="M1 15 L5 24 L11 2 H16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -133,7 +155,7 @@ export function renderFormulas(ed, remember) {
       } else {
         let last = 0;
         html = '';
-        for (const m of t.data.matchAll(RE_TOKEN)) {
+        for (const m of t.data.matchAll(RE_INLINE)) {
           html += esc(t.data.slice(last, m.index)) + `<span class="hw-var" dir="ltr">${mathToHtml(m[0])}</span>`;
           last = m.index + m[0].length;
         }

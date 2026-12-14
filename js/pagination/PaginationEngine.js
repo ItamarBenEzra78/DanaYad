@@ -54,6 +54,20 @@ function _collectLineEnds(editor) {
   editor.querySelectorAll('tr, img, hr, .math, .katex, .hw-frac, .hw-sum, .hw-sqrt, table.hw-grid').forEach(el => {
     addRect(el.getBoundingClientRect(), '', seg++, true);
   });
+  // One statement written over several lines — "n ≤ M·y" / "k = 1, 2" /
+  // "t = 1, ..., T'", or a formula long enough to wrap — is a single unit, and a
+  // page must not break inside it. Anything taller than half a page is left
+  // breakable: made unbreakable it would push a near-empty page ahead of it.
+  const atomic = new Map();
+  const keep = (el, max) => { const h = el.getBoundingClientRect().height; if (h > 0 && h <= max) atomic.set(el, true); };
+  editor.querySelectorAll('.hw-eqline').forEach(el => el.parentElement && keep(el.parentElement, CONTENT_HEIGHT / 2));
+  editor.querySelectorAll('div.hw-math, p.hw-math').forEach(el => keep(el, CONTENT_HEIGHT / 2));
+  // A short paragraph is not split either. The cap is a fifth of a page: a
+  // longer paragraph may break, or a page would end with a quarter of it blank.
+  editor.querySelectorAll('div, p, li').forEach(el => {
+    if (!el.querySelector('div, p, li') && !el.closest('table')) keep(el, CONTENT_HEIGHT / 5);
+  });
+  atomic.forEach((_, el) => addRect(el.getBoundingClientRect(), '', seg++, true));
 
   items.sort((a, b) => a.coreTop - b.coreTop);
   const lines = [];
@@ -87,6 +101,7 @@ function _isHeadingLike(t) {
   if (_isSeparator(s)) return true;
   if (/^(תרגיל|חלק|שאלה|סעיף)\s/.test(s)) return true;
   if (/^[א-ת][\.\)]/.test(s) && s.length < 45) return true;
+  if (/^\(\d+\)/.test(s)) return true; // a numbered clause ("(2) קישור: ...") introduces its formula
   if (s.endsWith(':')) return true; // a line that introduces what follows (a table, a formula) stays with it
   if (/^סיכום/.test(s)) return true;
   return false;

@@ -20,10 +20,11 @@ const SHIFT_SPREAD = 0.25; // em, total
 const ALT_CHANCE = 0.35;   // letters with a Gveret Levin alternate that get one
 const VARIANTS = 12;       // fonts/GveretLevin-Var1..12.ttf: shape variants, one per letter
 const WORD_GAP_MIN = 0.04; // em, extra space before a word (a hand never writes words touching)
-const WORD_GAP_SPREAD = 0.14; // em, random extra on top
-const INDENT_SPREAD = 0.4; // em, random indent of a paragraph's first word
-const DRIFT_STEP = 0.07;   // em, baseline random walk per word
-const DRIFT_MAX = 0.2;     // em, bound of that walk
+const WORD_GAP_SPREAD = 0.21; // em, random extra on top
+const INDENT_SPREAD = 0.9; // em, random indent of a paragraph's first word
+const DRIFT_STEP = 0.095;  // em, baseline random walk per word
+const DRIFT_MAX = 0.27;    // em, bound of that walk
+const INK_FADE = 0.14;     // how much lighter the palest character is than the darkest
 const CALM = 0.2;          // formulas: fraction of the jitter above; no baseline shift, digits in the base font
 const SKIP = '.page-break-marker, .math, .katex, script, style';
 const GENERATED = '.hw-c, .hw-w, .hw-ltr, .hw-scramble'; // .hw-scramble: pre-2026-10 format
@@ -66,8 +67,27 @@ function classify(gs) {
   });
 }
 
+const OPENERS = '([{';
+const CLOSERS = ')]}';
+
+/**
+ * A bracket opened inside the run and never closed there takes its closing
+ * bracket with it: the run "O(nlogn" ends at the last Latin letter, and the
+ * ")" left outside is a neutral, which an RTL line throws to the far side —
+ * "O(nlogn)." came out ".(O(nlogn".
+ */
+function closeBrackets(gs, run) {
+  let depth = 0;
+  for (let k = run[0]; k <= run[1]; k++) {
+    if (OPENERS.includes(gs[k])) depth++;
+    else if (CLOSERS.includes(gs[k]) && depth > 0) depth--;
+  }
+  while (depth > 0 && CLOSERS.includes(gs[run[1] + 1] || '')) { run[1]++; depth--; }
+  return run;
+}
+
 /** Left-to-right runs as [start, end] grapheme indices (inclusive). */
-function ltrRuns(cls) {
+function ltrRuns(cls, gs) {
   const runs = [];
   // Latin: from one L to the next, across neutrals, unless Hebrew or a number intervenes.
   let open = -1, last = -1;
@@ -77,7 +97,7 @@ function ltrRuns(cls) {
       if (open < 0) open = i;
       last = i;
     } else if (c === undefined || c === 'R' || c === 'EN' || c === 'B') {
-      if (open >= 0) runs.push([open, last]);
+      if (open >= 0) runs.push(closeBrackets(gs, [open, last]));
       open = -1;
     }
   }
@@ -133,7 +153,7 @@ function mulberry32(seed) {
 function scrambleNode(textNode, rand) {
   const gs = graphemes(textNode.data);
   const cls = classify(gs);
-  const runs = ltrRuns(cls);
+  const runs = ltrRuns(cls, gs);
   const runAt = new Array(gs.length).fill(null);
   runs.forEach(r => { for (let k = r[0]; k <= r[1]; k++) runAt[k] = r; });
   const isSpace = i => cls[i] === 'WS' || cls[i] === 'B';
@@ -173,12 +193,26 @@ function scrambleNode(textNode, rand) {
     const alt = pickAlt(base(i), base(i - 1), prevAlt, base(i + 1), rand);
     prevAlt = alt;
     if (alt) span.classList.add('hw-alt' + alt);
-    else if (!(calm && !RE_LETTER.test(gs[i]))) span.classList.add('hw-v' + (1 + Math.floor(rand() * VARIANTS)));
-    if (calm && RE_DIGIT.test(gs[i])) span.classList.add('hw-d');
-    const k = calm ? CALM : 1;
+    // A digit inside a number keeps the base font: the variant fonts have uneven
+    // advance widths, so a long number (an ID, a year) crowded into itself. A
+    // digit standing on its own has room, and needs a variant — a matrix column
+    // of forty identical zeros is the clearest tell that nobody wrote this.
+    const digit = RE_DIGIT.test(gs[i]);
+    const inNumber = digit && (RE_DIGIT.test(gs[i - 1] || '') || RE_DIGIT.test(gs[i + 1] || ''));
+    const plain = inNumber || (calm && !RE_LETTER.test(gs[i]) && !digit);
+    if (!alt && !plain) span.classList.add('hw-v' + (1 + Math.floor(rand() * VARIANTS)));
+    if (digit) span.classList.add('hw-d');
+    // A digit is written calmly wherever it appears, like in a formula: barely
+    // tilted, even in size and flat on the baseline. A hand writes a number
+    // (an ID, a year) more deliberately than it writes a word, and a tilted
+    // digit next to a tilted digit reads as a different digit.
+    const k = (calm || digit) ? CALM : 1;
     span.style.transform = `rotate(${((rand() - 0.5) * ROTATE_SPREAD * k).toFixed(1)}deg)`;
     span.style.fontSize = `${(1 + (rand() - 0.5) * SIZE_SPREAD * k).toFixed(3)}em`;
-    if (!calm) span.style.top = `${((rand() - 0.5) * SHIFT_SPREAD).toFixed(3)}em`;
+    if (!calm && !digit) span.style.top = `${((rand() - 0.5) * SHIFT_SPREAD).toFixed(3)}em`;
+    // Pen pressure: ink lays down a little darker or lighter from stroke to
+    // stroke. Uniform darkness across a whole page is the mark of a printer.
+    if (INK_FADE) span.style.opacity = (1 - rand() * INK_FADE).toFixed(3);
     span.textContent = gs[i];
     return span;
   };

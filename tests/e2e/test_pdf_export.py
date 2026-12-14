@@ -23,7 +23,12 @@ INK_SCENARIOS = {"hebrew_ink", "mixed_scrambled_ink", "long_scrambled_ink"}
 INK_MIN_IOU = 0.3       # still the same text in the same place
 INK_COUNT_RANGE = (0.7, 1.9)  # ink pixels vs the preview: thicker is fine, vanished or blotted is not
 # html2canvas draws collapsed table borders about twice as thick as Chrome; text matches.
-PREVIEW_IOU_OVERRIDE = {"rich_browser": 0.5, "rich_scrambled_browser": 0.5}
+# The backend's rich pages need the same allowance since the wobble layer dropped from 7
+# to 4 (index.html): a print renders a stroke about a pixel thicker than a screenshot of
+# it, and with thinner strokes that fixed difference eats a larger share of the overlap.
+# The pixels show the same text in the same place, fringed on both edges, not moved.
+PREVIEW_IOU_OVERRIDE = {"rich_browser": 0.5, "rich_scrambled_browser": 0.5,
+                        "rich_backend": 0.5, "rich_scrambled_backend": 0.5}
 
 
 def _numbered_paste(app):

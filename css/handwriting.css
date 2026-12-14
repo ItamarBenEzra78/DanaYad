@@ -31,8 +31,10 @@
 #rotate-container .hw-eqline{display:block;}
 #rotate-container .hw-eqline:not(.hw-eqlead){margin-inline-start:1.6em;}
 #rotate-container .hw-heading{display:inline-block;padding-bottom:.08em;border-bottom:1.5px solid currentColor;}
-#rotate-container .hw-grid-wrap{margin:.4em 0 .6em;}
-#rotate-container table.hw-grid{width:auto;margin:0 1.2em 0 auto;}
+#rotate-container .hw-grid-wrap{margin:.4em 0 .6em;direction:ltr;}
+/* Maths is read left to right: a formula starts at the left margin, a matrix
+   is centred on the page so it is not crowded against one edge. */
+#rotate-container table.hw-grid{width:auto;margin:0 auto;}
 #rotate-container table.hw-grid[dir="ltr"]{direction:ltr;}
 #rotate-container table.hw-grid th{background:none;font-weight:inherit;padding:.2em .7em;}
 #rotate-container table.hw-grid td{text-align:center;padding:.2em .6em;min-width:2.2em;}
@@ -46,7 +48,7 @@
 #rotate-container .hw-mark::before,#rotate-container .hw-mark::after{content:'';position:absolute;left:50%;top:15%;height:70%;border-left:1.5px solid currentColor;transform:translateX(-50%) rotate(45deg);}
 #rotate-container .hw-mark::after{transform:translateX(-50%) rotate(-45deg);}
 /* ── Formulas (js/handwriting/Formulas.js) ── */
-/* digits in a calculation: a hair apart, so 14 never reads as one letter */
+/* digits anywhere: base font, a hair apart, so 14 never reads as one letter */
 #rotate-container .hw-d{margin:0 .03em;}
 #rotate-container .hw-sub{font-size:.68em;vertical-align:-.35em;margin-inline-start:.04em;}
 #rotate-container .hw-sup{font-size:.68em;vertical-align:.55em;margin-inline-start:.04em;}
@@ -67,8 +69,8 @@
 #rotate-container .hw-rad{border-top:1.5px solid currentColor;padding:.05em .2em 0 .15em;}
 /* a formula reads left to right, whatever the line's direction */
 #rotate-container .hw-frac,#rotate-container .hw-sum,#rotate-container .hw-sqrt{direction:ltr;unicode-bidi:isolate;}
-/* a math line: written left to right, starting from the right margin like the Hebrew around it */
-#rotate-container .hw-math{direction:ltr;unicode-bidi:isolate;text-align:right;padding-right:1.4em;}
+/* a math line: written left to right, starting at the left margin */
+#rotate-container .hw-math{direction:ltr;unicode-bidi:isolate;text-align:left;padding-left:1.4em;}
 #rotate-container span.hw-eqline.hw-math{margin-inline-start:0;}
 #rotate-container .hw-var{direction:ltr;unicode-bidi:isolate;white-space:nowrap;}
 /* wide grids (10+ columns): tighter cells so a full planning horizon fits the page */
